@@ -1,7 +1,18 @@
+using Microsoft.JSInterop;
+
 namespace ConnectFourApp;
 
 public class GameState
 {
+	private readonly IJSRuntime _jsRuntime;
+	public int Player1Wins { get; private set; }
+	public int Player2Wins { get; private set; }
+
+	public GameState(IJSRuntime jsRuntime)
+	{
+		_jsRuntime = jsRuntime;
+		_ = LoadWinCounts(); // Fire and forget async call
+	}
 
 	static GameState()
 	{
@@ -180,6 +191,54 @@ public class GameState
 
 	public void ResetBoard() {
 		TheBoard = new List<int>(new int[42]);
+	}
+
+	public async Task IncrementWinAsync(int player)
+	{
+		if (player == 1)
+			Player1Wins++;
+		else if (player == 2)
+			Player2Wins++;
+
+		await SaveWinCounts();
+	}
+
+	public async Task ResetWinCountsAsync()
+	{
+		Player1Wins = 0;
+		Player2Wins = 0;
+		await SaveWinCounts();
+	}
+
+	private async Task SaveWinCounts()
+	{
+		try
+		{
+			await _jsRuntime.InvokeVoidAsync("localStorage.setItem", "player1Wins", Player1Wins.ToString());
+			await _jsRuntime.InvokeVoidAsync("localStorage.setItem", "player2Wins", Player2Wins.ToString());
+		}
+		catch (Exception)
+		{
+			// Handle cases where JS is not available (during prerendering)
+		}
+	}
+
+	private async Task LoadWinCounts()
+	{
+		try
+		{
+			var player1String = await _jsRuntime.InvokeAsync<string>("localStorage.getItem", "player1Wins");
+			var player2String = await _jsRuntime.InvokeAsync<string>("localStorage.getItem", "player2Wins");
+
+			Player1Wins = int.TryParse(player1String, out var p1Wins) ? p1Wins : 0;
+			Player2Wins = int.TryParse(player2String, out var p2Wins) ? p2Wins : 0;
+		}
+		catch (Exception)
+		{
+			// Handle cases where JS is not available or localStorage is empty
+			Player1Wins = 0;
+			Player2Wins = 0;
+		}
 	}
 
 	private byte ConvertLandingSpotToRow(int landingSpot)
